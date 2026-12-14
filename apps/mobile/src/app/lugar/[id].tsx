@@ -23,6 +23,7 @@ import {
   View,
 } from "react-native";
 import { Text } from "../../ui/text";
+import { attestationToken } from "../../adapters/app-check";
 import { configuredReportApi } from "../../adapters/report-api";
 import {
   submitReport,
@@ -103,7 +104,10 @@ export default function PlaceDetail() {
         localStore.get(),
         { barrioId, service, status },
         new Date(),
-        { send: configuredReportApi(), newNonce: Crypto.randomUUID },
+        {
+          send: configuredReportApi(attestationToken),
+          newNonce: Crypto.randomUUID,
+        },
       );
       localStore.update((state) => ({
         ...state,

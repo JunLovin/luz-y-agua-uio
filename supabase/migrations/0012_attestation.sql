@@ -85,9 +85,11 @@ $$;
 revoke execute on function submit_report(text, text, text, text, text, boolean) from public, anon, authenticated;
 
 /**
- * Attested devices per barrio and service since `p_since`, by their latest status, attested or
- * not: a phone whose App Check failed on "volvió la luz" still stops counting as out. Devices
- * are counted per salt day and the larger day wins (0009).
+ * Attested devices per barrio and service since `p_since`: a device counts when any of its
+ * reports in the window passed App Check, with its latest status, attested or not. So a phone
+ * whose App Check failed on "volvió la luz" stops counting as out if it reported attested in
+ * the same window; otherwise the 6-hour stale rule closes the episode. Devices are counted per
+ * salt day and the larger day wins (0009).
  */
 create or replace function crowd_devices(p_since timestamptz)
 returns table (barrio_id text, service text, out_devices real, restored_devices real)

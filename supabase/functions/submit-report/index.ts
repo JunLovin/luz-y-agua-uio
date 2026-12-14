@@ -1,6 +1,9 @@
 import { clientIp, parseReport } from "@luz-y-agua/shared";
 import { createClient } from "@supabase/supabase-js";
-import { accessToken, type ServiceAccount } from "../_shared/google-oauth.ts";
+import {
+  googleAccessToken,
+  type ServiceAccount,
+} from "../_shared/google-oauth.ts";
 import { appCheckVerifier } from "./app-check.ts";
 
 function env(name: string): string {
@@ -14,7 +17,6 @@ const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
 });
 
 const GOOGLE_SCOPE = "https://www.googleapis.com/auth/cloud-platform";
-const GOOGLE_TOKEN_TTL_MS = 50 * 60_000;
 
 function serviceAccount(): ServiceAccount | null {
   try {
@@ -34,19 +36,10 @@ function attestationVerifier(): (token: string) => Promise<boolean> {
     );
     return async () => false;
   }
-  let cached: { token: Promise<string>; until: number } | null = null;
-  const googleToken = () => {
-    if (!cached || Date.now() > cached.until) {
-      const token = accessToken(account, GOOGLE_SCOPE);
-      const entry = { token, until: Date.now() + GOOGLE_TOKEN_TTL_MS };
-      cached = entry;
-      token.catch(() => {
-        if (cached === entry) cached = null;
-      });
-    }
-    return cached.token;
-  };
-  return appCheckVerifier({ projectNumber, accessToken: googleToken });
+  return appCheckVerifier({
+    projectNumber,
+    accessToken: googleAccessToken(account, GOOGLE_SCOPE),
+  });
 }
 
 const isAttested = attestationVerifier();
@@ -73,14 +66,16 @@ Deno.serve(async (request) => {
   const report = parseReport(await request.json().catch(() => null));
   if (!report) return json({ error: "invalid_report" }, 400);
 
+  const attested =
+    report.attestation !== null && (await isAttested(report.attestation));
+  // Sent only when true, so this version also runs against the five-argument submit_report.
   const { data, error } = await db.rpc("submit_report", {
     p_barrio_id: report.barrioId,
     p_service: report.service,
     p_status: report.status,
     p_nonce: report.nonce,
     p_ip: clientIp((name) => request.headers.get(name)),
-    p_attested:
-      report.attestation !== null && (await isAttested(report.attestation)),
+    ...(attested && { p_attested: true }),
   });
   if (error) {
     console.error("submit-report failed:", error.code);

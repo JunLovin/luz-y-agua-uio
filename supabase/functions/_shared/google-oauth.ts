@@ -10,8 +10,10 @@ const base64url = (bytes: Uint8Array) =>
 const encodeJson = (value: unknown) =>
   base64url(new TextEncoder().encode(JSON.stringify(value)));
 
+const TOKEN_TTL_MS = 50 * 60_000;
+
 /** An OAuth access token for a Google service account, signed here with WebCrypto. */
-export async function accessToken(
+async function accessToken(
   account: ServiceAccount,
   scope: string,
 ): Promise<string> {
@@ -48,4 +50,26 @@ export async function accessToken(
   });
   if (!response.ok) throw new Error(`Google OAuth answered ${response.status}`);
   return ((await response.json()) as { access_token: string }).access_token;
+}
+
+/**
+ * A cached access token for long-lived function instances: renewed before Google's one-hour
+ * expiry, and requested again after a failure instead of failing every later call.
+ */
+export function googleAccessToken(
+  account: ServiceAccount,
+  scope: string,
+): () => Promise<string> {
+  let cached: { token: Promise<string>; until: number } | null = null;
+  return () => {
+    if (!cached || Date.now() > cached.until) {
+      const token = accessToken(account, scope);
+      const entry = { token, until: Date.now() + TOKEN_TTL_MS };
+      cached = entry;
+      token.catch(() => {
+        if (cached === entry) cached = null;
+      });
+    }
+    return cached.token;
+  };
 }

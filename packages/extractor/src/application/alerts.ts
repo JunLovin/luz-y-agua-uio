@@ -31,7 +31,7 @@ function line(alert: Alert): string {
     case "failed_document":
       return `- El documento ${alert.detail.id} (${alert.detail.source}) falló tres veces: ${alert.detail.error ?? "sin detalle"}.`;
     case "unattested_reports":
-      return `- Solo ${alert.detail.attested} de ${alert.detail.reports} reportes de las últimas 24 h pasaron App Check, así que no se abren avisos crowd. Revisa Firebase App Check, FIREBASE_PROJECT_NUMBER y el rol de la cuenta de servicio.`;
+      return `- Solo ${alert.detail.attested} de ${alert.detail.reports} reportes de las últimas 24 h pasaron App Check. Solo los reportes atestados abren avisos crowd, así que pueden estar dejando de abrirse. Revisa Firebase App Check, FIREBASE_PROJECT_NUMBER y el rol de la cuenta de servicio.`;
   }
 }
 

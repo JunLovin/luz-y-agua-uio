@@ -377,7 +377,7 @@ La función `topicFor(service, scope, id)` vive en `packages/shared` y tiene tes
 
 **Agregación (`aggregate_reports`, pg_cron cada minuto):**
 
-- **Conteo de dispositivos:** se toma el último estado de cada `dedup_hash` en la ventana, atestado o no, y se cuenta **por día de sal**; vale el día con más dispositivos. Un teléfono que reporta antes y después de medianoche tiene dos hashes, pero cuenta una sola vez. Si hay error, es por contar de menos. `public_crowd_live` suma los pesos (un no atestado vale 0.5); los episodios (`crowd_devices`) y el aprendizaje (`report_peaks`, §5.4) cuentan solo los `dedup_hash` con algún reporte atestado. Un reporte no atestado sí rompe el "silencio" de §5.4, así que nunca baja la confianza de una fuente.
+- **Conteo de dispositivos:** se toma el último estado de cada `dedup_hash` en la ventana, atestado o no, y se cuenta **por día de sal**; vale el día con más dispositivos. Un teléfono que reporta antes y después de medianoche tiene dos hashes, pero cuenta una sola vez. Si hay error, es por contar de menos. `public_crowd_live` suma el peso del último reporte de cada `dedup_hash` (un no atestado vale 0.5). Los episodios (`crowd_devices`) cuentan los `dedup_hash` con algún reporte atestado en la ventana, con su último estado: un "volvió" que falló App Check cierra lo que el mismo teléfono abrió atestado en esa ventana; si no, el episodio se cierra por la regla de 6 h. El aprendizaje (`report_peaks` y el historial, §5.4) cuenta solo los reportes `out` atestados. Un reporte no atestado sí rompe el "silencio" de §5.4, así que nunca baja la confianza de una fuente.
 - Un barrio entra en `crowd_outages` cuando hay al menos `CROWD_MIN_DISTINCT` (por defecto 5) dispositivos atestados cuyo último estado en 20 minutos es `out`. La salida por `restored` también cuenta solo atestados.
 - Sale cuando, en la ventana de 30 minutos, los `restored` superan a los `out`, o pasan 6 h sin reportes.
 - Si coincide con un corte programado del mismo servicio y barrio, se marca `matched_outage_id` y **no** se manda aviso `crowd` (ya hubo aviso oficial).
@@ -441,7 +441,7 @@ Para quien tiene su planilla: un botón abre el buscador oficial de la EEQ en el
   - Botones de 56 pt e íconos lucide.
 - Letra grande: los títulos crecen hasta 1,4× y el resto hasta 2×. Con letra grande, los diseños lado a lado pasan a columna.
 - Se respeta "reducir movimiento" y los íconos decorativos se ocultan a los lectores de pantalla.
-- Firebase solo con Messaging y App Check (`@react-native-firebase/app`, `messaging` y `app-check`): `apps/mobile/firebase.json` apaga la recolección automática de datos y Analytics. El token push no sale del SDK de FCM; la app solo se suscribe a temas. App Check usa el proveedor de depuración en desarrollo, y Play Integrity o App Attest en las builds de tienda; pide un token de uso único por reporte (§7).
+- Firebase solo con Messaging y App Check (`@react-native-firebase/app`, `messaging` y `app-check`): `apps/mobile/firebase.json` apaga la recolección automática de datos y Analytics. El token push no sale del SDK de FCM; la app solo se suscribe a temas. App Check usa el proveedor de depuración en desarrollo, y Play Integrity o App Attest en las builds de tienda; pide un token de uso único por reporte (§7). El servidor no distingue un token del proveedor de depuración de uno de Play Integrity o App Attest, así que los tokens de depuración se registran solo mientras se desarrolla y se revocan en la consola de Firebase antes del lanzamiento.
 
 ---
 
@@ -479,7 +479,7 @@ Diseño: la misma identidad "Volcán" de la app, oscura por defecto. El selector
 - No pedimos nombre, cédula, teléfono, correo ni número de suministro.
 - Tu ubicación y tus lugares guardados se quedan en tu teléfono.
 - Los avisos llegan por "temas" de barrio: no sabemos quién recibe cada aviso.
-- Los reportes solo incluyen barrio, servicio, estado y hora; se borran a los 30 días.
+- Los reportes solo incluyen barrio, servicio, estado, hora y si pasaron la comprobación de la app; se borran a los 30 días.
 - Usamos Firebase Cloud Messaging (Google) para entregar notificaciones. Google procesa el token de tu dispositivo y conoce a qué temas de barrio está suscrito, según sus propias políticas. Nosotros no recibimos ni guardamos ese token.
 - Para frenar abusos, al enviar un reporte la app pide a Google, con Firebase App Check, que confirme que es la app genuina: en Android lo comprueba Google Play Integrity; en iPhone, Apple con App Attest, y Google recibe el resultado. Ninguno de los dos recibe el barrio ni el reporte.
 - Nuestros proveedores (Supabase, Vercel, Google) operan servidores fuera de Ecuador. Sus registros técnicos pueden incluir tu dirección IP por un tiempo limitado; configuramos la retención mínima disponible.
@@ -515,7 +515,7 @@ NEXT_PUBLIC_SITE_URL=             # dominio público: metadatos, sitemap y robot
 ADMIN_EMAIL=
 ```
 
-En la app móvil solo van `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_WEB_URL` (para el enlace a la política de privacidad) y los archivos de Firebase (`google-services.json`, `GoogleService-Info.plist`), que se cargan como secretos de EAS y **no** se versionan.
+En la app móvil solo van `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_WEB_URL` (para el enlace a la política de privacidad), `EXPO_PUBLIC_APP_CHECK_DEBUG_TOKEN` (opcional, solo para builds de desarrollo: el token de depuración de App Check registrado en la consola de Firebase) y los archivos de Firebase (`google-services.json`, `GoogleService-Info.plist`), que se cargan como secretos de EAS y **no** se versionan.
 
 La sal para deduplicar reportes **no** es una variable de entorno: es aleatoria y vive en `daily_salts` (§7).
 
