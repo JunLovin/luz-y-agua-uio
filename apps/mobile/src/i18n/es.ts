@@ -117,7 +117,7 @@ export const es = {
       backAgua: "Volvió el agua",
       confirmTitle: "¿Enviar reporte?",
       confirm: (what: string, barrio: string) =>
-        `${what} en ${barrio}. Es anónimo: solo enviamos el barrio, el servicio y si se fue o volvió.`,
+        `${what} en ${barrio}. Es anónimo: solo enviamos el barrio, el servicio, si se fue o volvió y una comprobación de Google o Apple de que es la app genuina.`,
       send: "Enviar",
       sending: "Enviando…",
       sent: "Gracias. Tu reporte se suma al de tus vecinos.",

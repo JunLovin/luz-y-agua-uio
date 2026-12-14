@@ -17,10 +17,10 @@ export function reportApi(
   fetchFn: typeof fetch = fetch,
 ): ReportSender {
   return async ({ barrioId, service, status, nonce }: ReportInput) => {
-    const attestation = await attest();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
+      const attestation = await attest();
       const response = await fetchFn(`${baseUrl}/functions/v1/submit-report`, {
         method: "POST",
         headers: {

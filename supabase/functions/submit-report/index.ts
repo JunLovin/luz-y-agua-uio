@@ -68,7 +68,8 @@ Deno.serve(async (request) => {
 
   const attested =
     report.attestation !== null && (await isAttested(report.attestation));
-  // Sent only when true, so this version also runs against the five-argument submit_report.
+  // Sent only when true: until a token verifies, this also runs against the pre-0012 function.
+  // Deploy migration 0012 before configuring App Check.
   const { data, error } = await db.rpc("submit_report", {
     p_barrio_id: report.barrioId,
     p_service: report.service,

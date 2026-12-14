@@ -14,7 +14,8 @@ function start(): AppCheck | null {
     const debug = __DEV__
       ? {
           provider: "debug" as const,
-          debugToken: process.env.EXPO_PUBLIC_APP_CHECK_DEBUG_TOKEN,
+          debugToken:
+            process.env.EXPO_PUBLIC_APP_CHECK_DEBUG_TOKEN || undefined,
         }
       : null;
     return initializeAppCheck(getApp(), {

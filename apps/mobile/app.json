@@ -11,6 +11,7 @@
       "bundleIdentifier": "ec.luzyaguauio.app",
       "googleServicesFile": "./GoogleService-Info.plist",
       "entitlements": {
+        "aps-environment": "development",
         "com.apple.developer.devicecheck.appattest-environment": "production"
       }
     },
