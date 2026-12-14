@@ -188,7 +188,7 @@ export const es = {
         {
           title: "Comprobación de la app",
           items: [
-            "Para frenar reportes falsos, al enviar un reporte la app pedirá a Google (Android) o Apple (iPhone) que confirme que es la app genuina.",
+            "Para frenar reportes falsos, al enviar un reporte la app le pide a Google, con Firebase App Check, que confirme que es la app genuina. En Android lo comprueba Google Play Integrity; en iPhone lo comprueba Apple con App Attest, y Google recibe el resultado. Ninguno de los dos recibe tu barrio ni tu reporte, y nosotros no guardamos esa comprobación.",
           ],
         },
         {
@@ -201,7 +201,7 @@ export const es = {
         {
           title: "Proveedores",
           items: [
-            "Usamos Supabase (base de datos), Vercel (sitio web) y Google (avisos). Sus servidores están fuera de Ecuador.",
+            "Usamos Supabase (base de datos), Vercel (sitio web) y Google (avisos y comprobación de la app). Sus servidores están fuera de Ecuador.",
             "Sus registros técnicos pueden incluir tu dirección IP por un tiempo limitado. Configuramos la retención mínima disponible.",
           ],
         },

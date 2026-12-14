@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(7);
+select plan(9);
 
 create function pg_temp.doc(p_id text, p_source text, p_status text, p_age interval, p_tier text default null)
 returns void language plpgsql as $$
@@ -43,6 +43,17 @@ select is(
 );
 select mark_failures_alerted(array['00000000-0000-0000-0000-000000000008'::uuid]);
 select is((select count(*)::int from pending_alerts() where kind = 'failed_document'), 0, 'reports each failure once');
+
+-- §7: when most of the day's reports arrive unattested, App Check is broken and crowd pushes stop.
+insert into barrios (id, name, geom, source) values ('al', 'Al', 'SRID=4326;MULTIPOLYGON(((0 0,0 1,1 1,0 0)))', 'osm');
+insert into reports (barrio_id, service, status, dedup_hash, weight)
+select 'al', 'luz', 'out', 'a' || g, case when g <= 4 then 1 else 0.5 end from generate_series(1, 10) g;
+select is(
+  (select detail from pending_alerts() where kind = 'unattested_reports'), '{"reports": 10, "attested": 4}'::jsonb,
+  'alerts when fewer than half of the day''s reports are attested'
+);
+update reports set weight = 1 where dedup_hash = 'a5';
+select is((select count(*)::int from pending_alerts() where kind = 'unattested_reports'), 0, 'no alert at 50 %');
 
 select is(
   (select array_agg(p.proname::text) from pg_proc p join pg_namespace n on n.oid = p.pronamespace

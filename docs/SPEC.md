@@ -298,7 +298,7 @@ confidence = 0.40 · acuerdo_doble_extracción
 
 ### 5.4 Aprendizaje de `sources.trust`
 
-Cada 10 minutos, `evaluate_outages()` (pg_cron) revisa los cortes programados de nivel high cuya ventana `[starts_at − 10 min, starts_at + 30 min]` ya cerró, y mira `reports` de los barrios afectados:
+Cada 10 minutos, `evaluate_outages()` (pg_cron) revisa los cortes programados de nivel high cuya ventana `[starts_at − 10 min, starts_at + 30 min]` ya cerró, y mira los `reports` atestados (§7) de los barrios afectados:
 
 - Si algún barrio tuvo un pico de reportes `out` (al menos `crowd.minDistinctReports` dispositivos distintos): el corte se marca `confirmed` y `trust` sube `learning.trustStep`.
 - Si no hubo ningún reporte y algún barrio tiene historial de reportes de ese servicio (proxy de que hay gente que usa la app ahí), `trust` baja `learning.trustStep`.
@@ -317,6 +317,7 @@ Todos los días a las 08:00 de Quito, pg_cron llama (con `pg_net`) a la Edge Fun
 - Más del 30 % de los documentos extraídos en las últimas 24 h no publicaron ningún corte `high` ni `medium`.
 - Una fuente activa (al menos 3 documentos en los 14 días anteriores) lleva 72 h sin enviar documentos. Así se aproxima "en temporada de cortes".
 - Falló la extracción de un documento tres veces. Cada documento se avisa una sola vez y se marca solo después de que el correo salió.
+- En las últimas 24 h llegaron al menos 10 reportes y menos de la mitad pasaron App Check (§7): sin atestación no se abren avisos `crowd`.
 
 El cron lee la URL del proyecto y la llave `service_role` de los secretos `project_url` y `service_role_key` del Vault de Supabase, que se crean a mano en cada entorno. `send-alerts` solo acepta esa llave.
 
@@ -367,17 +368,17 @@ La función `topicFor(service, scope, id)` vive en `packages/shared` y tiene tes
 }
 ```
 
-- `nonce`: UUID v4 aleatorio que el teléfono genera **una vez por día de Ecuador** y descarta al día siguiente. Es lo único que se envía, junto con el barrio, el servicio y el estado: la app no manda ningún otro campo.
+- `nonce`: UUID v4 aleatorio que el teléfono genera **una vez por día de Ecuador** y descarta al día siguiente. Es lo único que identifica al teléfono, y solo por ese día. Junto con el barrio, el servicio y el estado, la app solo agrega `attestation`, que no se guarda.
 - El servidor calcula `dedup_hash = HMAC_SHA256(nonce, sal_del_día)`. La sal del día es **aleatoria** (tabla `daily_salts`), se crea a medianoche y se borra a las 48 h. No se deriva de ningún secreto fijo: si se pudiera recalcular, los hashes viejos dejarían de ser anónimos. Así se cuentan dispositivos distintos en un día sin poder seguir a nadie entre días.
-- `attestation`: Play Integrity (Android) / App Attest (iOS) para comprobar que es la app genuina. Si la verificación falla, el reporte se acepta con peso 0.5: cuenta para el mapa (`public_crowd_live`), pero **no para abrir un episodio que dispare el aviso `crowd`**, que exige `CROWD_MIN_DISTINCT` dispositivos atestados (peso 1). Así, alguien que fabrique nonces con un script no puede mandar avisos falsos a todo un barrio. El límite por IP no se baja: con el CGNAT de las operadoras móviles frenaría a vecinos reales, y cambiar de IP es trivial. Google y Apple procesan esta verificación; se declara en la política de privacidad. **Pendiente hasta H7** (requiere las cuentas de Play Console y Apple Developer): mientras tanto el campo se ignora y todo reporte pesa 1.
+- `attestation`: token de uso único de Firebase App Check, que el teléfono pide justo antes de enviar. Lo emite Firebase después de que Play Integrity (Android) o App Attest (iOS) confirman que es la app genuina. El servidor verifica la firma (JWKS de Firebase), el emisor, la audiencia de nuestro proyecto y el vencimiento, y luego lo **consume** en la API de App Check: un token ya usado no vale, así que uno sacado de un teléfono genuino no sirve para un script. Si el token falta o la verificación falla (incluido un error o una demora de Google de más de 5 s), el reporte se acepta con peso 0.5: cuenta para el mapa (`public_crowd_live`), pero **no para abrir un episodio que dispare el aviso `crowd`**, que exige `CROWD_MIN_DISTINCT` dispositivos atestados (peso 1), ni para el aprendizaje (§5.4–5.5). Así, alguien que fabrique nonces con un script no puede mandar avisos falsos a todo un barrio ni mover la confianza de una fuente. Riesgo que queda: App Check prueba que la app es genuina, no que cada dispositivo sea distinto. Una persona con un teléfono genuino que borra sus datos entre reportes obtiene un nonce nuevo cada vez, y con 5 reportes (dentro del límite de 10 por hora y por IP) abre un `crowd`. El límite por IP no se baja: con el CGNAT de las operadoras móviles frenaría a vecinos reales, y cambiar de IP es trivial. Google y Apple procesan esta verificación; se declara en la política de privacidad. El token no se guarda. Cada instancia de la función recuerda los tokens que ya vio hasta que vencen, para que un token repetido no vuelva a consultar a Google. Si en 24 horas hay al menos `alerts.attestationMinReports` reportes y menos de la mitad (`alerts.lowAttestedShare`) están atestados, la alarma diaria (§5.6) avisa: casi siempre es App Check mal configurado.
 - Límite por IP: tabla `rate_limits` con `HMAC_SHA256(ip, sal_del_día)`, nunca la IP en claro, y filas borradas a la hora. Máximo 10 reportes por hora de reloj por IP. No se usan servicios externos (Upstash u otros) para esto. La IP sale solo de cabeceras que ponen nuestros proxies (`cf-connecting-ip`, `x-real-ip` o el último valor de `x-forwarded-for`), porque el cliente puede anteponer lo que quiera a `x-forwarded-for`.
 - Todo ocurre en la función SQL `submit_report` en una sola transacción: crea la sal del día si falta, calcula los HMAC, aplica el límite e inserta. La Edge Function solo valida el cuerpo y responde `ok` (200), `invalid_report` (400), `unknown_barrio` (404) o `rate_limited` (429). No registra la IP ni el cuerpo.
 - Límite en el teléfono: un reporte por servicio y barrio cada 15 minutos (`lastReports`), y la app pide confirmación antes de enviar.
 
 **Agregación (`aggregate_reports`, pg_cron cada minuto):**
 
-- **Conteo de dispositivos:** se toma el último estado de cada `dedup_hash` en la ventana y se suman los pesos **por día de sal**; vale el día con más dispositivos. Un teléfono que reporta antes y después de medianoche tiene dos hashes, pero cuenta una sola vez. Si hay error, es por contar de menos. `public_crowd_live` y el aprendizaje (`report_peaks`, §5.4) cuentan igual.
-- Un barrio entra en `crowd_outages` cuando hay al menos `CROWD_MIN_DISTINCT` (por defecto 5) dispositivos cuyo último estado en 20 minutos es `out`.
+- **Conteo de dispositivos:** se toma el último estado de cada `dedup_hash` en la ventana, atestado o no, y se cuenta **por día de sal**; vale el día con más dispositivos. Un teléfono que reporta antes y después de medianoche tiene dos hashes, pero cuenta una sola vez. Si hay error, es por contar de menos. `public_crowd_live` suma los pesos (un no atestado vale 0.5); los episodios (`crowd_devices`) y el aprendizaje (`report_peaks`, §5.4) cuentan solo los `dedup_hash` con algún reporte atestado. Un reporte no atestado sí rompe el "silencio" de §5.4, así que nunca baja la confianza de una fuente.
+- Un barrio entra en `crowd_outages` cuando hay al menos `CROWD_MIN_DISTINCT` (por defecto 5) dispositivos atestados cuyo último estado en 20 minutos es `out`. La salida por `restored` también cuenta solo atestados.
 - Sale cuando, en la ventana de 30 minutos, los `restored` superan a los `out`, o pasan 6 h sin reportes.
 - Si coincide con un corte programado del mismo servicio y barrio, se marca `matched_outage_id` y **no** se manda aviso `crowd` (ya hubo aviso oficial).
 - `public_crowd_live` muestra conteos redondeados a múltiplos de 5 y nunca menos de 3, para no exponer a nadie en un barrio pequeño.
@@ -440,7 +441,7 @@ Para quien tiene su planilla: un botón abre el buscador oficial de la EEQ en el
   - Botones de 56 pt e íconos lucide.
 - Letra grande: los títulos crecen hasta 1,4× y el resto hasta 2×. Con letra grande, los diseños lado a lado pasan a columna.
 - Se respeta "reducir movimiento" y los íconos decorativos se ocultan a los lectores de pantalla.
-- Firebase solo con Messaging (`@react-native-firebase/app` y `messaging`): `apps/mobile/firebase.json` apaga la recolección automática de datos y Analytics. El token push no sale del SDK de FCM; la app solo se suscribe a temas.
+- Firebase solo con Messaging y App Check (`@react-native-firebase/app`, `messaging` y `app-check`): `apps/mobile/firebase.json` apaga la recolección automática de datos y Analytics. El token push no sale del SDK de FCM; la app solo se suscribe a temas. App Check usa el proveedor de depuración en desarrollo, y Play Integrity o App Attest en las builds de tienda; pide un token de uso único por reporte (§7).
 
 ---
 
@@ -480,7 +481,7 @@ Diseño: la misma identidad "Volcán" de la app, oscura por defecto. El selector
 - Los avisos llegan por "temas" de barrio: no sabemos quién recibe cada aviso.
 - Los reportes solo incluyen barrio, servicio, estado y hora; se borran a los 30 días.
 - Usamos Firebase Cloud Messaging (Google) para entregar notificaciones. Google procesa el token de tu dispositivo y conoce a qué temas de barrio está suscrito, según sus propias políticas. Nosotros no recibimos ni guardamos ese token.
-- Para frenar abusos, la app pide a Google (Android) o Apple (iPhone) que confirme que es la app genuina cuando envías un reporte.
+- Para frenar abusos, al enviar un reporte la app pide a Google, con Firebase App Check, que confirme que es la app genuina: en Android lo comprueba Google Play Integrity; en iPhone, Apple con App Attest, y Google recibe el resultado. Ninguno de los dos recibe el barrio ni el reporte.
 - Nuestros proveedores (Supabase, Vercel, Google) operan servidores fuera de Ecuador. Sus registros técnicos pueden incluir tu dirección IP por un tiempo limitado; configuramos la retención mínima disponible.
 - El mapa se sirve desde nuestro propio almacenamiento, no desde servicios de mapas de terceros.
 - Puedes borrar todo desde Ajustes. Como no guardamos datos que te identifiquen, no hay nada más que podamos borrar del servidor; si tienes una duda o quieres ejercer tus derechos de acceso, rectificación, eliminación u oposición, escríbenos al correo de contacto.
@@ -488,7 +489,7 @@ Diseño: la misma identidad "Volcán" de la app, oscura por defecto. El selector
 
 **Términos de uso:** la app informa con base en fuentes públicas y reportes anónimos, puede contener errores, no es un servicio de emergencias (ante una emergencia, 911 y canales oficiales), no está afiliada a la EEQ ni a Epmaps.
 
-**Fichas de las tiendas:** etiquetas de privacidad de Apple y sección de seguridad de datos de Google Play coherentes con lo anterior ("no se recopilan datos vinculados a ti", salvo lo que Firebase Messaging obligue a declarar).
+**Fichas de las tiendas:** etiquetas de privacidad de Apple y sección de seguridad de datos de Google Play coherentes con lo anterior ("no se recopilan datos vinculados a ti", salvo lo que Firebase Messaging y App Check obliguen a declarar).
 
 ---
 
@@ -502,9 +503,10 @@ SUPABASE_SERVICE_ROLE_KEY=        # solo en el servidor
 # Claude
 ANTHROPIC_API_KEY=
 ANTHROPIC_MODEL=
-# Firebase (cuenta de servicio para FCM HTTP v1, como JSON en base64)
-FCM_SERVICE_ACCOUNT_B64=
+# Firebase (cuenta de servicio para FCM HTTP v1 y App Check, como JSON en base64)
+FCM_SERVICE_ACCOUNT_B64=          # necesita el rol "Firebase App Check Token Verifier"
 FCM_PROJECT_ID=
+FIREBASE_PROJECT_NUMBER=          # App Check (§7); sin él, todo reporte pesa 0.5
 # Alarmas
 RESEND_API_KEY=                   # alarmas por correo (§5.6)
 ALERT_FROM_EMAIL=                 # opcional; por defecto el remitente de prueba de Resend

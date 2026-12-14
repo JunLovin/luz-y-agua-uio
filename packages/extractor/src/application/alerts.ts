@@ -7,6 +7,10 @@ export type Alert =
   | {
       kind: "failed_document";
       detail: { id: string; source: string; error: string | null };
+    }
+  | {
+      kind: "unattested_reports";
+      detail: { reports: number; attested: number };
     };
 
 export interface AlertsRepository {
@@ -26,6 +30,8 @@ function line(alert: Alert): string {
       return `- La fuente "${alert.detail.source}" no envía documentos desde ${alert.detail.lastReceivedAt}.`;
     case "failed_document":
       return `- El documento ${alert.detail.id} (${alert.detail.source}) falló tres veces: ${alert.detail.error ?? "sin detalle"}.`;
+    case "unattested_reports":
+      return `- Solo ${alert.detail.attested} de ${alert.detail.reports} reportes de las últimas 24 h pasaron App Check, así que no se abren avisos crowd. Revisa Firebase App Check, FIREBASE_PROJECT_NUMBER y el rol de la cuenta de servicio.`;
   }
 }
 
@@ -34,8 +40,8 @@ export function formatAlerts(alerts: Alert[]): {
   text: string;
 } {
   return {
-    subject: `Luz y Agua UIO: ${alerts.length} ${alerts.length === 1 ? "alarma" : "alarmas"} del lector de cronogramas`,
-    text: ["Revisa el panel de ingesta:", "", ...alerts.map(line)].join("\n"),
+    subject: `Luz y Agua UIO: ${alerts.length} ${alerts.length === 1 ? "alarma" : "alarmas"}`,
+    text: ["Pendientes de revisar:", "", ...alerts.map(line)].join("\n"),
   };
 }
 

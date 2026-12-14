@@ -28,8 +28,15 @@ function installedVersion(name: string): string | undefined {
   return undefined;
 }
 
+/** Packages only the Edge Functions use: there is no Node version to drift from. */
+const DENO_ONLY = new Set(["jose"]);
+
 const npmImports = readdirSync(functionsDir, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
+  .filter(
+    (entry) =>
+      entry.isDirectory() &&
+      existsSync(join(functionsDir, entry.name, "deno.json")),
+  )
   .flatMap((entry) => {
     const { imports } = readJson<{ imports: Record<string, string> }>(
       join(functionsDir, entry.name, "deno.json"),
@@ -40,7 +47,8 @@ const npmImports = readdirSync(functionsDir, { withFileTypes: true })
         const [, name = "", version = ""] =
           /^npm:(@?[^@]+)@(.+)$/.exec(spec) ?? [];
         return [entry.name, name, version] as const;
-      });
+      })
+      .filter(([, name]) => !DENO_ONLY.has(name));
   });
 
 describe("Edge Function import maps", () => {

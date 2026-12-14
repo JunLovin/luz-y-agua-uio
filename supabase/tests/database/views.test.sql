@@ -21,6 +21,7 @@ select 'big', 'agua', 'out', 'old' || g from generate_series(1, 4) g;
 update reports set received_at = now() - interval '61 minutes' where dedup_hash like 'old%';
 insert into reports (barrio_id, service, status, dedup_hash, received_at)
 select 'big', 'luz', 'restored', 'h' || g, now() + interval '1 second' from generate_series(9, 11) g;
+update reports set weight = 1;
 
 select is((select count(*)::int from public_crowd_live where barrio_id = 'small'), 0,
   'barrios with fewer than 3 distinct reports are hidden');
