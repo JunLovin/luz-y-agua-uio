@@ -95,6 +95,8 @@ describe("SQL mirrors config.ts", () => {
       crowdExitMinutes: config.crowd.exitWindowMs / 60_000,
       crowdStaleHours: config.crowd.staleAfterMs / 3_600_000,
       maxReportsPerIpPerHour: config.reports.maxPerIpPerHour,
+      lowAttestedShare: config.alerts.lowAttestedShare,
+      attestationMinReports: config.alerts.attestationMinReports,
     });
   });
 });

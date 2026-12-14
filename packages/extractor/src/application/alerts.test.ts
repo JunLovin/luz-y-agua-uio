@@ -16,6 +16,7 @@ const alerts: Alert[] = [
     kind: "failed_document",
     detail: { id: "doc-1", source: "eeq", error: "API down" },
   },
+  { kind: "unattested_reports", detail: { reports: 10, attested: 4 } },
 ];
 
 function repository(
@@ -32,15 +33,16 @@ function repository(
 describe("formatAlerts", () => {
   it("lists every alert in Spanish", () => {
     const { subject, text } = formatAlerts(alerts);
-    expect(subject).toBe("Luz y Agua UIO: 3 alarmas del lector de cronogramas");
+    expect(subject).toBe("Luz y Agua UIO: 4 alarmas");
     expect(text).toContain("1 de 3 documentos");
     expect(text).toContain('La fuente "epmaps"');
     expect(text).toContain("doc-1 (eeq) falló tres veces: API down");
+    expect(text).toContain("Solo 4 de 10 reportes");
   });
 
   it("uses the singular for one alert", () => {
     expect(formatAlerts(alerts.slice(0, 1)).subject).toBe(
-      "Luz y Agua UIO: 1 alarma del lector de cronogramas",
+      "Luz y Agua UIO: 1 alarma",
     );
   });
 });
@@ -56,7 +58,7 @@ describe("sendAlerts", () => {
     const repo = repository(alerts);
     expect(
       await sendAlerts({ repository: repo, mailer: { send: async () => {} } }),
-    ).toBe(3);
+    ).toBe(alerts.length);
     expect(repo.marked).toEqual([["doc-1"]]);
   });
 

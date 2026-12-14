@@ -174,7 +174,7 @@ export const es = {
           title: "Lo que llega a nuestro servidor",
           items: [
             "Para mostrarte los cortes, la app descarga la lista completa de Quito y la filtra en tu teléfono. Nunca pide los datos de un barrio en particular.",
-            "Cuando envías un reporte, llegan el barrio, el servicio (luz o agua), si se fue o volvió, y un código aleatorio que tu teléfono cambia cada día. El servidor convierte ese código con una clave que se borra a las 48 horas: así cuenta teléfonos distintos sin poder seguir a nadie de un día a otro. Los reportes se borran a los 30 días.",
+            'Cuando envías un reporte, llegan el barrio, el servicio (luz o agua), si se fue o volvió, un código aleatorio que tu teléfono cambia cada día y el comprobante de que es la app genuina (ver "Comprobación de la app"). El servidor convierte ese código con una clave que se borra a las 48 horas: así cuenta teléfonos distintos sin poder seguir a nadie de un día a otro. Los reportes se borran a los 30 días.',
             "Para frenar abusos limitamos los reportes por dirección IP. La IP solo se guarda transformada con esa misma clave diaria, y se borra a la hora.",
           ],
         },
@@ -188,7 +188,7 @@ export const es = {
         {
           title: "Comprobación de la app",
           items: [
-            "Para frenar reportes falsos, al enviar un reporte la app pedirá a Google (Android) o Apple (iPhone) que confirme que es la app genuina.",
+            "Para frenar reportes falsos, al enviar un reporte la app le pide a Google, con Firebase App Check, que confirme que es la app genuina. En Android lo comprueba Google Play Integrity; en iPhone lo comprueba Apple con App Attest, y Google recibe el resultado. Ninguno de los dos recibe tu barrio ni tu reporte. Nosotros no guardamos el comprobante: con cada reporte solo queda si pasó o no la comprobación.",
           ],
         },
         {
@@ -201,7 +201,7 @@ export const es = {
         {
           title: "Proveedores",
           items: [
-            "Usamos Supabase (base de datos), Vercel (sitio web) y Google (avisos). Sus servidores están fuera de Ecuador.",
+            "Usamos Supabase (base de datos), Vercel (sitio web) y Google (avisos y comprobación de la app). Sus servidores están fuera de Ecuador.",
             "Sus registros técnicos pueden incluir tu dirección IP por un tiempo limitado. Configuramos la retención mínima disponible.",
           ],
         },

@@ -55,11 +55,14 @@ export const config = {
     silentSourceMs: 72 * HOUR_MS,
     activeSourceDocuments: 3,
     activeSourceWindowMs: 14 * DAY_MS,
+    /** Below this share of attested reports in a day (with enough reports), App Check is broken. */
+    lowAttestedShare: 0.5,
+    attestationMinReports: 10,
   },
   legal: {
     /** Bump with every change to /privacidad: the app asks everyone to accept it again. */
-    privacyVersion: 1,
-    privacyDate: "2026-10-21",
+    privacyVersion: 2,
+    privacyDate: "2026-12-14",
     sourceCodeUrl: "https://github.com/JunLovin/luz-y-agua-uio",
   },
   web: {

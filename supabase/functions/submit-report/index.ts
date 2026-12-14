@@ -1,5 +1,10 @@
 import { clientIp, parseReport } from "@luz-y-agua/shared";
 import { createClient } from "@supabase/supabase-js";
+import {
+  googleAccessToken,
+  type ServiceAccount,
+} from "../_shared/google-oauth.ts";
+import { appCheckVerifier } from "./app-check.ts";
 
 function env(name: string): string {
   const value = Deno.env.get(name);
@@ -10,6 +15,34 @@ function env(name: string): string {
 const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
   auth: { persistSession: false },
 });
+
+const GOOGLE_SCOPE = "https://www.googleapis.com/auth/cloud-platform";
+
+function serviceAccount(): ServiceAccount | null {
+  try {
+    return JSON.parse(atob(Deno.env.get("FCM_SERVICE_ACCOUNT_B64") ?? ""));
+  } catch {
+    return null;
+  }
+}
+
+/** Without App Check configured, reports still go in: unattested, on the map only. */
+function attestationVerifier(): (token: string) => Promise<boolean> {
+  const projectNumber = Deno.env.get("FIREBASE_PROJECT_NUMBER");
+  const account = serviceAccount();
+  if (!projectNumber || !account) {
+    console.warn(
+      "submit-report: App Check is not configured; every report counts as unattested",
+    );
+    return async () => false;
+  }
+  return appCheckVerifier({
+    projectNumber,
+    accessToken: googleAccessToken(account, GOOGLE_SCOPE),
+  });
+}
+
+const isAttested = attestationVerifier();
 
 const STATUS: Record<string, number> = {
   ok: 200,
@@ -33,12 +66,17 @@ Deno.serve(async (request) => {
   const report = parseReport(await request.json().catch(() => null));
   if (!report) return json({ error: "invalid_report" }, 400);
 
+  const attested =
+    report.attestation !== null && (await isAttested(report.attestation));
+  // Sent only when true: until a token verifies, this also runs against the pre-0012 function.
+  // Deploy migration 0012 before configuring App Check.
   const { data, error } = await db.rpc("submit_report", {
     p_barrio_id: report.barrioId,
     p_service: report.service,
     p_status: report.status,
     p_nonce: report.nonce,
     p_ip: clientIp((name) => request.headers.get(name)),
+    ...(attested && { p_attested: true }),
   });
   if (error) {
     console.error("submit-report failed:", error.code);

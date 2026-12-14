@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(14);
+select plan(16);
 
 insert into barrios (id, name, geom, source) values
   ('a', 'A', 'SRID=4326;MULTIPOLYGON(((0 0,0 1,1 1,0 0)))', 'osm'),
@@ -20,8 +20,8 @@ returns void language sql as $$
 $$;
 create function pg_temp.reports(p_barrio text, p_count int, p_at timestamptz, p_tag text)
 returns void language sql as $$
-  insert into reports (barrio_id, service, status, dedup_hash, received_at)
-  select p_barrio, 'luz', 'out', p_tag || g, p_at from generate_series(1, p_count) g
+  insert into reports (barrio_id, service, status, dedup_hash, weight, received_at)
+  select p_barrio, 'luz', 'out', p_tag || g, 1, p_at from generate_series(1, p_count) g
 $$;
 create function pg_temp.trust() returns real language sql as $$ select trust from sources where id = 'eeq' $$;
 
@@ -42,11 +42,23 @@ select pg_temp.outage('3', '{c}', interval '2 hours');
 select evaluate_outages();
 select is(pg_temp.trust(), 0.50::real, 'silence in a barrio with no history changes nothing');
 -- One phone reporting on five days has five hashes, but it is still one person.
-insert into reports (barrio_id, service, status, dedup_hash, salt_day, received_at)
-select 'd', 'luz', 'out', 'daily' || g, current_date - g, now() - make_interval(days => g) from generate_series(1, 5) g;
+insert into reports (barrio_id, service, status, dedup_hash, salt_day, weight, received_at)
+select 'd', 'luz', 'out', 'daily' || g, current_date - g, 1, now() - make_interval(days => g) from generate_series(1, 5) g;
 select pg_temp.outage('12', '{d}', interval '2 hours');
 select evaluate_outages();
 select is(pg_temp.trust(), 0.50::real, 'one person reporting on many days is not a report history');
+-- §7: unattested reports never move trust: they neither build a history, nor confirm an
+-- outage, nor count as silence.
+insert into reports (barrio_id, service, status, dedup_hash, weight, received_at)
+select 'd', 'luz', 'out', 'bot' || g, 0.5, now() - interval '10 days' from generate_series(1, 5) g;
+select pg_temp.outage('13', '{d}', interval '2 hours');
+select evaluate_outages();
+select is(pg_temp.trust(), 0.50::real, 'an unattested report history is not a history');
+insert into reports (barrio_id, service, status, dedup_hash, weight, received_at)
+select 'b', 'luz', 'out', 'late' || g, 0.5, now() - interval '2 hours' + interval '5 minutes' from generate_series(1, 5) g;
+select pg_temp.outage('14', '{b}', interval '2 hours');
+select evaluate_outages();
+select is(pg_temp.trust(), 0.50::real, 'unattested reports during an outage neither confirm it nor count as silence');
 
 -- Outages that are not evaluated.
 select pg_temp.outage('4', '{a}', interval '5 minutes');

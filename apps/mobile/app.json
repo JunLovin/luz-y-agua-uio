@@ -9,7 +9,11 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "ec.luzyaguauio.app",
-      "googleServicesFile": "./GoogleService-Info.plist"
+      "googleServicesFile": "./GoogleService-Info.plist",
+      "entitlements": {
+        "aps-environment": "development",
+        "com.apple.developer.devicecheck.appattest-environment": "production"
+      }
     },
     "android": {
       "adaptiveIcon": {

@@ -9,10 +9,23 @@ const valid = {
 };
 
 describe("parseReport", () => {
-  it("keeps only the four report fields", () => {
-    expect(parseReport({ ...valid, attestation: "x", lat: -0.2 })).toEqual(
-      valid,
-    );
+  it("keeps only the report fields and the attestation", () => {
+    expect(parseReport({ ...valid, attestation: "x", lat: -0.2 })).toEqual({
+      ...valid,
+      attestation: "x",
+    });
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["empty", ""],
+    ["not a string", { token: "x" }],
+    ["too long", "x".repeat(4097)],
+  ])("accepts the report unattested when the attestation is %s", (_name, a) => {
+    expect(parseReport({ ...valid, attestation: a })).toEqual({
+      ...valid,
+      attestation: null,
+    });
   });
 
   it.each([
